@@ -1,0 +1,3 @@
+"""
+AutoVidAI GUI Package
+"""
