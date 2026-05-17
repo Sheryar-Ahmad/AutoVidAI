@@ -1,15 +1,32 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
+from src.services import video_service, auth_service, storage_service
 
 router = APIRouter()
 
-@router.get("/video")
-def get_video():
-    return {"message": "Video service placeholder"}
+@router.get("/health")
+def health_check():
+    return {"status": "ok"}
 
-@router.get("/auth")
-def get_auth():
-    return {"message": "Auth service placeholder"}
+@router.post("/video")
+def generate_video(request: dict):
+    try:
+        result = video_service.generate_video(request)
+        return {"message": "Video generated successfully", "data": result}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
-@router.get("/storage")
-def get_storage():
-    return {"message": "Storage service placeholder"}
+@router.post("/auth")
+def authenticate_user(request: dict):
+    try:
+        result = auth_service.authenticate(request)
+        return {"message": "Authentication successful", "data": result}
+    except Exception as e:
+        raise HTTPException(status_code=401, detail=str(e))
+
+@router.post("/storage")
+def store_file(request: dict):
+    try:
+        result = storage_service.store(request)
+        return {"message": "File stored successfully", "data": result}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
