@@ -1,19 +1,18 @@
 import jwt
 import datetime
 
-SECRET_KEY = "your_secret_key_here"
+SECRET_KEY = "mysecret"
+ALGORITHM = "HS256"
 
-def authenticate(request: dict):
-    username = request.get("username")
-    password = request.get("password")
-
+def login(data: dict):
+    username = data.get("username")
+    password = data.get("password")
     if username == "admin" and password == "secret":
         payload = {
             "user": username,
             "role": "admin",
-            "exp": datetime.datetime.utcnow() + datetime.timedelta(hours=1)
+            "exp": datetime.datetime.utcnow() + datetime.timedelta(minutes=30)
         }
-        token = jwt.encode(payload, SECRET_KEY, algorithm="HS256")
+        token = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
         return {"token": token}
-    else:
-        raise Exception("Invalid credentials")
+    return {"error": "Invalid credentials"}

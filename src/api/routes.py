@@ -1,17 +1,32 @@
-﻿from fastapi import APIRouter
-from src.services import video_service, auth_service, storage_service
-from . import routes_storage
-from . import routes_download   # <-- add this line
+from fastapi import APIRouter
+from src.services import auth_service, video_service, storage_service
 
 router = APIRouter()
 
-# Existing routes
 @router.get("/health")
-def health_check():
+def health():
     return {"status": "ok"}
 
-# Include storage routes
-router.include_router(routes_storage.router)
+@router.post("/auth")
+def login(data: dict):
+    return auth_service.login(data)
 
-# Include download routes
-router.include_router(routes_download.router)
+@router.post("/video")
+def generate_video(data: dict):
+    return video_service.generate(data)
+
+@router.post("/storage")
+def upload_file(data: dict):
+    return storage_service.upload_file(data["filename"], data["content"])
+
+@router.get("/storage/list")
+def list_files(limit: int = 10, offset: int = 0):
+    return storage_service.list_files(limit, offset)
+
+@router.get("/storage/download/{filename}")
+def download_file(filename: str):
+    return storage_service.download_file(filename)
+
+@router.delete("/storage/delete/{filename}")
+def delete_file(filename: str):
+    return storage_service.delete_file(filename)
