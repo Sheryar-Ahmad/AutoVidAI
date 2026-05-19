@@ -1,4 +1,3 @@
-# src/services/auth_service.py
 import jwt
 import datetime
 
