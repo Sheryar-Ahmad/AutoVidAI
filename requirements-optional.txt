@@ -1,0 +1,4 @@
+# Optional online speech and official YouTube uploads.
+edge-tts>=7,<8
+google-api-python-client>=2.100,<3
+google-auth-oauthlib>=1.2,<2

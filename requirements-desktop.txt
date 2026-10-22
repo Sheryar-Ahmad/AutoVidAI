@@ -1,0 +1,5 @@
+# Desktop dependencies. No paid API SDKs or cloud storage clients.
+Pillow>=11.3,<13
+imageio-ffmpeg>=0.6,<0.7
+cryptography>=44,<49
+requests>=2.32,<3
