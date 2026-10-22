@@ -38,14 +38,15 @@ def ass_text(text):
     return text.replace("\\", " ").replace("{", "(").replace("}", ")").replace("\n", " ")
 
 
-def write_subtitles(scenes, folder, portrait=False):
+def write_subtitles(scenes, folder, portrait=False, fast=False):
     folder = Path(folder)
     width, height = (1080, 1920) if portrait else (1920, 1080)
     events, srt, offset, number = [], [], 0.0, 1
     for scene in scenes:
         words = scene["text"].split()
-        for start in range(0, len(words), 7):
-            end = min(start + 7, len(words))
+        group_size = 5 if fast else 7
+        for start in range(0, len(words), group_size):
+            end = min(start + group_size, len(words))
             begin_time = offset + scene["duration"] * start / len(words)
             end_time = offset + scene["duration"] * end / len(words)
             caption = " ".join(words[start:end])
@@ -53,6 +54,7 @@ def write_subtitles(scenes, folder, portrait=False):
             events.append(f"Dialogue: 0,{stamp(begin_time, True)},{stamp(end_time, True)},Default,,0,0,0,,{ass_text(caption)}")
             number += 1
         offset += scene["duration"]
+    margin = 240 if fast and portrait else 80
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {width}
@@ -60,7 +62,7 @@ PlayResY: {height}
 WrapStyle: 0
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,Arial,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,3,3,0,2,70,70,80,1
+Style: Default,Arial,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,3,3,0,2,70,70,{margin},1
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """

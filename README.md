@@ -44,6 +44,8 @@ AutoVidAI is a Windows desktop app that turns a written script into a video with
 | Background music | Mixes a music file you choose at 15% volume. |
 | Job and video history | Records progress, completed files, failures, and upload attempts. |
 | YouTube integration | Uses official Google authorization to upload a reviewed video. |
+| Scene planning | Connects each narration shot with a specific image, clip, or built-in animation. |
+| Original drone animation | Explains thrust, tilt, internal parts, and feedback with a built-in technical diagram. |
 
 Exports are MP4 files with H.264 video, AAC audio, and 30 frames per second. This is a working first desktop version; [current limits](#current-limits) describe the features that still need work.
 
@@ -118,6 +120,24 @@ Check the voice, subtitles, picture quality, output files, and controls. **Creat
 
 ## Create your own video
 
+### Try the animated engineering sample
+
+In Create Video, select **How drones fly** in the sample dropdown, then click **Load sample**. It sets up a six-scene vertical explainer with original animated drone geometry, spinning rotors, thrust arrows, a tilt demonstration, an internal-parts view, and a feedback diagram. Review its narration and sources, then create and preview it normally. No extra packages, GPU, AI model, account, or paid API are required.
+
+This is a stylized technical animation specifically made for the drone topic. It is not a general text-to-video generator or a promise of photorealistic animation for every subject. Keep six narration paragraphs if editing this preset so each one still corresponds to its visual scene.
+
+### Choose a visual mode and plan each shot
+
+| Visual mode | Behavior |
+| --- | --- |
+| **Footage & cards** | The original workflow, with narration scenes of up to 45 words. |
+| **Fast visual explainer** | Shorter scenes of up to 22 words, five-word caption groups, and higher portrait captions to leave room for platform controls. Optional Pexels search uses each scene's keywords, with at most eight distinct queries per render. A search query is a suggestion, not a guarantee of the right footage. |
+| **Animated drone explainer** | Six topic-specific original animated scenes. Other subjects need their own assets or animation templates. |
+
+Open **Scene plan** and click **Refresh scene plan** to review the narration and visual suggestion for each shot. In footage modes, select a row and use **Assign selected shot's media** to connect a particular local image or clip to that narration. These assignments take priority over stock search and the general media list. Editing the script clears assignments; refresh the plan and review it again. The exported `storyboard.json` records the shot plan and selected visuals; it is not a self-contained editable project with all source media.
+
+The **How it works** script style asks local AI for a question hook, main parts, causal steps, an everyday comparison, and a useful takeaway. Target lengths include 30 and 60 seconds. Facts and the suitability of each visual still need review.
+
 ### Topic and settings
 
 Enter a focused topic or question. For example: "How can students organize a weekly study plan?" Choose the style, language, and format:
@@ -171,6 +191,7 @@ In **My Videos**, select a completed video and click **Open folder**. Each expor
 | `credits.json` | Research sources, stock credits, selected media paths, and timing notes. |
 | `captions.srt` | A separate subtitle file for compatible players and platforms. |
 | `captions.ass` | Styled subtitles used when burning captions into the video. |
+| `storyboard.json` | Narration, visual intent, selected media, and measured duration for each shot. |
 
 Generated videos are excluded from Git. Back up the exports you want to keep.
 
@@ -330,7 +351,7 @@ For a bug report, include the action and full error message. Remove API keys, to
 See [detailed build status](docs/DESKTOP_BUILD.md) for how this version maps to the original requirements.
 
 - Factual verification, creative editing, and final publishing review remain manual.
-- Visuals use static title artwork and fades through black. Animated intros, subscribe outros, and overlapping crossfades are not implemented.
+- General footage modes use title artwork and fades through black. The built-in drone preset adds topic-specific procedural animation. Arbitrary photorealistic 3D generation, character stories, animated intros, subscribe outros, and overlapping crossfades are not implemented.
 - Caption scene boundaries use measured audio; word timing is estimated. Whisper transcription is not integrated.
 - Media sources are local files and optional Pexels video search. Pixabay, Wikimedia, NASA, and automatic music downloads are not integrated.
 - Thumbnail artwork is exported locally; automatic thumbnail upload is not implemented.
@@ -377,7 +398,7 @@ AutoVidAI/
 .\.venv\Scripts\python.exe -m compileall -q autovid_ai main.py
 ```
 
-The current suite contains **26 checks**, which passed on the development laptop. It covers validation, encrypted settings, interruption recovery, cancellation, caption boundaries, GUI initialization and scrolling, local AI routing, and simulated YouTube outcomes / duplicate prevention. Integration checks generate real offline Windows speech and encode / decode real 1080p video with captions.
+The current suite contains **32 checks**, which passed on the development laptop. It covers validation, encrypted settings, interruption recovery, cancellation, caption boundaries, GUI initialization and scrolling, local AI routing, scene planning, media assignments, actual animation encoding, and simulated YouTube outcomes / duplicate prevention. Integration checks generate real offline Windows speech and encode / decode real video with captions.
 
 Tests do not publish real videos. Live Pexels and authenticated YouTube behavior need the owner's credentials. Some checks require Windows speech or a graphical display. Target `tests/test_desktop.py`; the root `test_api.py` is an older live-server script.
 
@@ -394,6 +415,9 @@ Close the desktop app before running a command-line job against the same data fo
 
 # Create the sample in portrait format.
 .\.venv\Scripts\python.exe -m autovid_ai.cli --demo --portrait
+
+# Create the original animated drone explainer.
+.\.venv\Scripts\python.exe -m autovid_ai.cli --drone-demo
 ```
 
 ### Legacy API and Git hygiene

@@ -18,6 +18,7 @@ from .script_generator import SAMPLE_SCRIPT, SAMPLE_TOPIC, SAMPLE_SOURCES, gener
 from .trend_engine import get_trending_topics
 from .voice_engine import windows_voices, synthesize
 from .video_editor import export_vertical
+from .explainers import DRONE_SCRIPT,DRONE_TOPIC,DRONE_SOURCES,PRESENTATIONS,plan_scenes
 
 BG, PANEL, TEXT, MUTED, ACCENT = "#101827", "#192538", "#edf3fc", "#aabbd0", "#53c9b5"
 
@@ -29,6 +30,18 @@ HELP = """Start with one useful video
 4. Add your own images or video, or enable Pexels after entering a free Pexels API key.
 5. Review and create. Preview the finished MP4 in your usual video player.
 6. Connect your YouTube account in Settings, then upload a selected video from My Videos.
+
+Engineering explainer samples
+
+In Create Video, choose How drones fly from the sample dropdown, then Load sample.
+This sets up six original animated drone scenes with narrated explanations and source links.
+The animation is a simplified technical diagram, not photorealistic footage or a general AI video model.
+Keep six paragraphs if editing its narration. Other subjects need their own visuals or templates.
+
+For other topics, choose Fast visual explainer for shorter shots and five-word caption groups.
+Open Scene plan, refresh it, select a shot, and assign the specific media that illustrates that narration.
+Editing the script clears assignments. Optional Pexels matching uses scene keywords, with an eight-query cap.
+Review footage relevance yourself. Plans and measured scene lengths are exported as storyboard.json.
 
 Free local AI (optional)
 
@@ -113,6 +126,7 @@ class App(tk.Tk):
         self.jobs = JobQueue(self.database, self.store)
         self.messages = queue.Queue()
         self.media, self.music = [], ""
+        self.scene_media = {}
         self.active_job = None
         self.operations = 0
         self.setup_theme()
@@ -223,6 +237,8 @@ class App(tk.Tk):
         top.pack(fill="x")
         ttk.Label(top, text="Topic / video title").grid(row=0, column=0, sticky="w")
         self.topic = tk.StringVar()
+        self.sample_choice = tk.StringVar(value="Backup explainer")
+        ttk.Combobox(top,textvariable=self.sample_choice,values=["Backup explainer","How drones fly"],state="readonly",width=23).grid(row=0,column=1,columnspan=2,sticky="e")
         ttk.Entry(top, textvariable=self.topic).grid(row=1, column=0, sticky="ew", padx=(0, 10), pady=5)
         ttk.Button(top, text="Load sample", command=self.load_sample).grid(row=1, column=1, padx=4)
         ttk.Button(top, text="Draft with local AI", command=self.draft).grid(row=1, column=2, padx=4)
@@ -234,14 +250,22 @@ class App(tk.Tk):
         self.format = tk.StringVar(value="Landscape 16:9")
         self.language = tk.StringVar(value="English")
         for column, (title, variable, values) in enumerate([
-            ("Target minutes (AI draft)", self.minutes, [str(n) for n in range(2, 11)]),
-            ("Style", self.style, ["Educational", "Documentary", "Motivational", "News-Style"]),
+            ("Target minutes (AI draft)", self.minutes, ["0.5","1"]+[str(n) for n in range(2, 11)]),
+            ("Style", self.style, ["Educational", "How it works", "Documentary", "Motivational", "News-Style"]),
             ("Format · 1080p", self.format, ["Landscape 16:9", "Vertical 9:16"]),
             ("Language", self.language, ["English", "Urdu", "Hindi", "Arabic", "Spanish"]),
         ]):
             ttk.Label(settings, text=title).grid(row=0, column=column, sticky="w", padx=(0, 10))
             ttk.Combobox(settings, textvariable=variable, values=values, state="readonly", width=20).grid(row=1, column=column, sticky="ew", padx=(0, 10), pady=5)
             settings.columnconfigure(column, weight=1)
+        visual_row = ttk.Frame(page)
+        visual_row.pack(fill="x",pady=(0,8))
+        ttk.Label(visual_row,text="Visual mode").pack(side="left",padx=(0,12))
+        self.presentation = tk.StringVar(value="Footage & cards")
+        mode_picker = ttk.Combobox(visual_row,textvariable=self.presentation,values=PRESENTATIONS,state="readonly",width=32)
+        mode_picker.pack(side="left")
+        mode_picker.bind("<<ComboboxSelected>>",lambda event:self.clear_scene_media())
+        ttk.Label(visual_row,text="Drone animation has six topic-specific scenes.",style="Muted.TLabel").pack(side="left",padx=12)
         self.voice_hint = ttk.Label(page, text="Voice: Windows default · Change or preview in Settings", style="Muted.TLabel")
         self.voice_hint.pack(anchor="w")
         notebook = ttk.Notebook(page)
@@ -250,6 +274,19 @@ class App(tk.Tk):
         notebook.add(narration, text="Narration script")
         notebook.add(research, text="Research & sources")
         notebook.add(visuals, text="Visuals & music")
+        storyboard = ttk.Frame(notebook,padding=8)
+        notebook.add(storyboard,text="Scene plan")
+        ttk.Label(storyboard,text="Review each shot. For footage modes, assign a specific image or clip to a narration scene. Editing the script clears assignments.",wraplength=800).pack(anchor="w")
+        self.plan_tree = ttk.Treeview(storyboard,columns=("number","narration","visual"),show="headings",height=6)
+        for key,title,width in [("number","Shot",45),("narration","Narration",400),("visual","Visual / assigned media",300)]:
+            self.plan_tree.heading(key,text=title)
+            self.plan_tree.column(key,width=width,stretch=key!="number")
+        self.plan_tree.pack(fill="both",expand=True,pady=8)
+        plan_actions = ttk.Frame(storyboard)
+        plan_actions.pack(fill="x")
+        ttk.Button(plan_actions,text="Refresh scene plan",command=self.refresh_plan).pack(side="left")
+        ttk.Button(plan_actions,text="Assign selected shot's media",command=self.assign_scene_media).pack(side="left",padx=8)
+        ttk.Button(plan_actions,text="Clear shot assignments",command=self.clear_scene_media).pack(side="left")
         self.script = self.text_box(narration, 10)
         self.word_label = ttk.Label(narration, text="0 words · Actual duration follows your narration", style="Muted.TLabel")
         self.word_label.pack(anchor="w")
@@ -458,16 +495,27 @@ class App(tk.Tk):
             count = len(self.script.get("1.0", "end").split())
             self.word_label.configure(text=f"{count} words · About {count/125:.1f} minutes · Actual duration follows narration")
             self.reviewed.set(False)
+            self.scene_media.clear()
+            self.plan_tree.delete(*self.plan_tree.get_children())
             self.script.edit_modified(False)
 
     def load_sample(self):
         if self.script.get("1.0", "end").strip() and not messagebox.askyesno("Replace script?", "Replace the current script with the sample?", parent=self):
             return
-        self.topic.set(SAMPLE_TOPIC)
+        drone = self.sample_choice.get() == "How drones fly"
+        self.topic.set(DRONE_TOPIC if drone else SAMPLE_TOPIC)
+        self.presentation.set("Animated drone explainer" if drone else "Footage & cards")
+        self.format.set("Vertical 9:16" if drone else "Landscape 16:9")
+        self.style.set("How it works" if drone else "Educational")
+        self.minutes.set("1" if drone else "3")
         self.script.delete("1.0", "end")
-        self.script.insert("1.0", SAMPLE_SCRIPT)
+        self.script.insert("1.0", DRONE_SCRIPT if drone else SAMPLE_SCRIPT)
         self.sources.delete("1.0", "end")
-        self.sources.insert("1.0", SAMPLE_SOURCES + "\nVerify the advice and adapt the examples to your audience before publishing.")
+        self.sources.insert("1.0", (DRONE_SOURCES if drone else SAMPLE_SOURCES) + "\nVerify the advice and adapt the examples to your audience before publishing.")
+        if drone:
+            self.stock.set(False)
+        self.scene_media.clear()
+        self.after_idle(self.refresh_plan)
 
     def draft(self):
         topic = self.topic.get().strip()
@@ -477,7 +525,10 @@ class App(tk.Tk):
         if self.script.get("1.0", "end").strip() and not messagebox.askyesno("Replace draft?", "Replace the current script with a new local AI draft?", parent=self):
             return
         settings = self.store.load()
-        args = (topic, int(self.minutes.get()), self.style.get(), settings["model"], self.language.get(), self.sources.get("1.0", "end").strip())
+        if self.presentation.get() == "Animated drone explainer":
+            messagebox.showinfo("Topic-specific animation","Use the How drones fly sample for its six animated scenes. For a new topic, select Fast visual explainer and plan matching footage.",parent=self)
+            return
+        args = (topic, float(self.minutes.get()), self.style.get(), settings["model"], self.language.get(), self.sources.get("1.0", "end").strip())
         self.progress_label.configure(text="Writing a local draft. This may take a few minutes; check the result before rendering.")
         def done(text):
             self.script.delete("1.0", "end")
@@ -505,6 +556,7 @@ class App(tk.Tk):
                    "sources": self.sources.get("1.0", "end").strip(), "media": list(self.media), "music": self.music,
                    "stock": self.stock.get(), "keywords": self.keywords.get(), "format": self.format.get(),
                    "style": self.style.get(), "language": self.language.get(), "reviewed": self.reviewed.get(),
+                   "presentation":self.presentation.get(),"scene_media":dict(self.scene_media),
                    "subtitles": self.captions.get()}
         try:
             from .pipeline import validate_options
@@ -519,6 +571,36 @@ class App(tk.Tk):
             self.refresh()
         except Exception as error:
             messagebox.showerror("Cannot create yet", str(error), parent=self)
+
+    def refresh_plan(self):
+        try:
+            scenes = plan_scenes(self.script.get("1.0","end").strip(),self.topic.get(),self.presentation.get())
+        except ValueError as error:
+            messagebox.showinfo("Scene plan",str(error),parent=self)
+            return
+        self.plan_tree.delete(*self.plan_tree.get_children())
+        for index,scene in enumerate(scenes):
+            visual = Path(self.scene_media[str(index)]).name if str(index) in self.scene_media else scene["visual"]
+            self.plan_tree.insert("","end",iid=str(index),values=(index+1,scene["text"],visual))
+
+    def assign_scene_media(self):
+        if self.presentation.get() == "Animated drone explainer":
+            messagebox.showinfo("Original animation","The drone preset draws its own six scenes. Choose a footage mode to assign your own files.",parent=self)
+            return
+        selected = self.plan_tree.selection()
+        if not selected:
+            messagebox.showinfo("Choose a scene","Refresh the scene plan and select the narration shot you want to illustrate.",parent=self)
+            return
+        path = filedialog.askopenfilename(parent=self,title="Choose media for this narration shot",filetypes=[("Videos and images","*.mp4 *.mov *.mkv *.png *.jpg *.jpeg *.webp")])
+        if path:
+            self.scene_media[selected[0]] = path
+            self.reviewed.set(False)
+            self.refresh_plan()
+
+    def clear_scene_media(self):
+        self.scene_media.clear()
+        self.reviewed.set(False)
+        self.refresh_plan()
 
     def fetch_trends(self):
         settings = self.store.load()

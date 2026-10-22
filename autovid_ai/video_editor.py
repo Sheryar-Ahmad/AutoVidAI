@@ -112,6 +112,13 @@ def render_video(folder, scenes, options, progress, cancel):
         if cancel.is_set():
             raise Cancelled("Cancelled by user")
         duration = scene["duration"]
+        if scene.get("animation"):
+            from .animation_engine import render_scene
+            target = folder / f"render_{index:03d}.mp4"
+            render_scene(scene,target,(width,height),cancel,
+                         progress=lambda fraction: progress(40+int(45*(index+fraction)/len(scenes)),f"Animating scene {index+1}/{len(scenes)}"))
+            rendered.append(target)
+            continue
         source = scene["media"]
         inputs = (["-loop", "1"] if source.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"} else ["-stream_loop", "-1"])
         fade = min(.25, duration / 4)
@@ -133,15 +140,15 @@ def render_video(folder, scenes, options, progress, cancel):
     music = options.get("music", "")
     if music:
         args += ["-stream_loop", "-1", "-i", str(Path(music).resolve()), "-filter_complex",
-                 "[2:a]volume=0.15[m];[1:a][m]amix=inputs=2:duration=first:normalize=0[a]", "-map", "0:v", "-map", "[a]"]
+                 "[1:a]acompressor=threshold=0.125:ratio=2.5:attack=15:release=150:makeup=1.5[n];[2:a]volume=0.15[m];[n][m]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.89[a]", "-map", "0:v", "-map", "[a]"]
     else:
-        args += ["-map", "0:v", "-map", "1:a"]
+        args += ["-map", "0:v", "-map", "1:a", "-af", "acompressor=threshold=0.125:ratio=2.5:attack=15:release=150:makeup=1.5,alimiter=limit=0.89"]
     if options.get("subtitles", True):
         args += ["-vf", "ass=captions.ass", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-threads", "2"]
     else:
         args += ["-c:v", "copy"]
     progress(88, "Adding captions and mastering audio")
-    run_ffmpeg([*args, "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p",
+    run_ffmpeg([*args, "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-pix_fmt", "yuv420p",
                 "-t", f"{sum(s['duration'] for s in scenes):.6f}", "-movflags", "+faststart", "final.mp4"], cwd=folder, cancel=cancel)
     return folder / "final.mp4"
 

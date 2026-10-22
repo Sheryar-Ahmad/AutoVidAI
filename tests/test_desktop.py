@@ -229,6 +229,70 @@ def test_gui_pages_initialize_and_small_window_can_scroll(tmp_path, monkeypatch)
         app.load_sample()
         assert len(app.script.get("1.0", "end").split()) > 250
         assert len(app.pages) == 7
+        app.script.delete("1.0","end")
+        app.sample_choice.set("How drones fly")
+        app.load_sample()
+        app.update_idletasks()
+        assert app.presentation.get() == "Animated drone explainer"
+        assert len(app.plan_tree.get_children()) == 6
     finally:
         app.jobs.close()
         app.destroy()
+
+
+def test_fast_shot_plan_preserves_narration_and_shortens_scenes():
+    from autovid_ai.explainers import plan_scenes
+    text = " ".join(f"word{index}" for index in range(100))
+    plan = plan_scenes(text,"Example mechanism","Fast visual explainer")
+    assert " ".join(p["text"] for p in plan) == text
+    assert max(len(p["text"].split()) for p in plan) <= 22
+    assert len(plan) > len(plan_scenes(text,"Example mechanism"))
+
+
+def test_drone_visuals_keep_six_explicit_narration_scenes():
+    from autovid_ai.explainers import DRONE_SCRIPT,DRONE_TOPIC,plan_scenes
+    plan = plan_scenes(DRONE_SCRIPT,DRONE_TOPIC,"Animated drone explainer")
+    assert len(plan) == 6
+    assert [p["animation"] for p in plan] == ["reveal","thrust","balance","tilt","inside","feedback"]
+    with pytest.raises(ValueError,match="six"):
+        plan_scenes("This script does not have six scene paragraphs.",DRONE_TOPIC,"Animated drone explainer")
+
+
+def test_scene_assignment_rejects_missing_shots_and_normalizes_indices(tmp_path):
+    image = make_card(tmp_path / "test.png","A useful explanation")
+    normalized = validate_options(options(scene_media={0:str(image)}))
+    assert normalized["scene_media"] == {"0":str(image)}
+    with pytest.raises(ValueError,match="outside"):
+        validate_options(options(scene_media={"20":str(image)}))
+
+
+def test_original_drone_geometry_animates_without_external_assets():
+    from autovid_ai.animation_engine import frame
+    from PIL import ImageChops
+    scene = {"animation":"inside","heading":"POWER + SENSORS + CONTROL."}
+    first = frame(scene,0,8,(540,960))
+    later = frame(scene,3,8,(540,960))
+    assert first.size == (540,960)
+    assert ImageChops.difference(first,later).getbbox() is not None
+
+
+def test_actual_animation_encodes_and_cancels(tmp_path):
+    from autovid_ai.animation_engine import render_scene
+    scene = {"animation":"thrust","heading":"PUSH AIR DOWN.","duration":.3}
+    target = tmp_path / "animation.mp4"
+    render_scene(scene,target,(540,960),threading.Event())
+    assert target.stat().st_size > 1000
+    cancelled = threading.Event()
+    cancelled.set()
+    from autovid_ai.video_editor import Cancelled
+    with pytest.raises(Cancelled):
+        render_scene(scene,tmp_path / "cancelled.mp4",(540,960),cancelled)
+
+
+def test_short_explainer_captions_leave_room_for_platform_controls(tmp_path):
+    write_subtitles([{"text":"one two three four five six seven","duration":7}],tmp_path,portrait=True,fast=True)
+    srt = (tmp_path / "captions.srt").read_text()
+    assert "one two three four five\n" in srt
+    assert "six seven\n" in srt
+    ass = (tmp_path / "captions.ass").read_text()
+    assert "70,70,240,1" in ass
